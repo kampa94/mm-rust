@@ -400,24 +400,25 @@ fn execute_shortcut_escapes_args_with_spaces() {
 }
 
 #[test]
-fn execute_shortcut_leaves_placeholder_when_arg_missing() {
+fn execute_shortcut_does_not_run_when_required_arguments_are_missing() {
     let path = temp_path();
+    let side_effect = format!("{path}.executed");
     create_file(&path).unwrap();
+    let command = format!("printf executed > {side_effect} {{{{}}}} {{{{}}}}");
     let mut sink = Vec::new();
-    add_shortcut(&path, "pair", "echo {{}} and {{}}", &mut sink).unwrap();
+    add_shortcut(&path, "pair", &command, &mut sink).unwrap();
 
     let mut out = Vec::new();
-    execute_shortcut(&path, vec!["pair".to_string(), "only".to_string()], &mut out).unwrap();
-    let text = String::from_utf8(out).unwrap();
-    assert!(
-        text.contains("Executing: echo only and {{}}"),
-        "unexpected output: {text}"
-    );
-    assert!(
-        text.contains("Warning: 1 placeholder(s) without argument"),
-        "unexpected output: {text}"
-    );
+    let result = execute_shortcut(&path, vec!["pair".to_string(), "only".to_string()], &mut out);
+    let command_ran = std::path::Path::new(&side_effect).exists();
+
+    let _ = std::fs::remove_file(&side_effect);
     cleanup(&path);
+
+    let error = result.expect_err("missing required arguments should abort execution");
+    assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+    assert!(!command_ran, "shortcut command ran despite missing arguments");
+    assert!(out.is_empty(), "an incomplete command should not be announced as executing");
 }
 
 #[test]

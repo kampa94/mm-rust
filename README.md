@@ -66,6 +66,15 @@ Esempio:
 mm build
 ```
 
+### Parametri richiesti
+
+Inserisci `{{}}` nel comando per indicare i parametri posizionali. Ogni placeholder deve ricevere un argomento; se ne manca uno, `mm` segnala l'errore e non esegue il comando.
+
+```bash
+mm add greet 'echo Ciao {{}}'
+mm greet Ada
+```
+
 ### Mostrare il comando associato a uno shortcut
 
 ```bash

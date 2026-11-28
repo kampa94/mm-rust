@@ -159,10 +159,13 @@ pub fn execute_shortcut<W: Write>(path: &str, args: Vec<String>, writer: &mut W)
     // todo invert if
     if let Some(template) = shortcuts.get(key) {
         let (command_str, missing) = render_command(template, &args[1..]);
-        writeln!(writer, "Executing: {command_str}")?;
         if missing > 0 {
-            writeln!(writer, "Warning: {missing} placeholder(s) without argument")?;
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("Missing {missing} required argument(s) for shortcut '{key}'"),
+            ));
         }
+        writeln!(writer, "Executing: {command_str}")?;
 
         // todo current shell
         let status = std::process::Command::new("sh")
