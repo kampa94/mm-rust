@@ -28,13 +28,28 @@ pub enum Commands {
 
     List {},
 
+    Completions {
+        shell: String,
+    },
+
+    #[command(name = "__complete", hide = true)]
+    Complete,
+
     #[command(external_subcommand)]
     External(Vec<String>),
 }
 
 /// Alias che non possono essere usati perché collidono con i sottocomandi
 /// (sarebbero irraggiungibili via `External`).
-pub const RESERVED_ALIASES: &[&str] = &["add", "remove", "show", "list", "help"];
+pub const RESERVED_ALIASES: &[&str] = &[
+    "add",
+    "remove",
+    "show",
+    "list",
+    "help",
+    "completions",
+    "__complete",
+];
 
 pub fn validate_alias(alias: &str) -> Result<(), String> {
     if alias.trim().is_empty() {

@@ -1,0 +1,28 @@
+_mm_complete() {
+    local cur="${COMP_WORDS[COMP_CWORD]}"
+    local global=0
+    local i
+    for ((i = 1; i < COMP_CWORD; i++)); do
+        if [[ "${COMP_WORDS[i]}" == "--global" || "${COMP_WORDS[i]}" == "-g" ]]; then
+            global=1
+        fi
+    done
+
+    local command_index=1
+    if (( global )); then
+        command_index=2
+    fi
+    if (( COMP_CWORD > command_index )); then
+        return
+    fi
+
+    local candidates="add remove show list completions --global -g --help -h help"
+    local aliases
+    if (( global )); then
+        aliases="$(mm --global __complete 2>/dev/null)"
+    else
+        aliases="$(mm __complete 2>/dev/null)"
+    fi
+    COMPREPLY=( $(compgen -W "$candidates $aliases" -- "$cur") )
+}
+complete -F _mm_complete mm

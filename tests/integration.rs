@@ -1,7 +1,8 @@
 use mm_rust::commands::{
-    add_shortcut, create_file, execute_shortcut, is_file_exists, list_shortcuts, remove_shortcut,
-    show_shortcut,
-};use mm_rust::utils::{expand_path, resolve_config_path};
+    add_shortcut, create_file, execute_shortcut, is_file_exists, list_shortcut_names,
+    list_shortcuts, remove_shortcut, show_shortcut,
+};
+use mm_rust::utils::{expand_path, resolve_config_path};
 use std::collections::HashMap;
 use std::env;
 use std::io;
@@ -306,8 +307,19 @@ fn cli_routes_unknown_name_to_external() {
 fn validate_alias_rejects_reserved_and_empty() {
     use mm_rust::cli::validate_alias;
 
-    for reserved in ["add", "remove", "show", "list", "help"] {
-        assert!(validate_alias(reserved).is_err(), "{reserved} should be reserved");
+    for reserved in [
+        "add",
+        "remove",
+        "show",
+        "list",
+        "help",
+        "completions",
+        "__complete",
+    ] {
+        assert!(
+            validate_alias(reserved).is_err(),
+            "{reserved} should be reserved"
+        );
     }
     assert!(validate_alias("").is_err());
     assert!(validate_alias("   ").is_err());
@@ -406,4 +418,75 @@ fn execute_shortcut_leaves_placeholder_when_arg_missing() {
         "unexpected output: {text}"
     );
     cleanup(&path);
+}
+
+#[test]
+fn list_shortcut_names_outputs_sorted_aliases_for_completion() {
+    let path = temp_path();
+    create_file(&path).unwrap();
+    let mut sink = Vec::new();
+    add_shortcut(&path, "zeta", "z", &mut sink).unwrap();
+    add_shortcut(&path, "alpha", "a", &mut sink).unwrap();
+
+    let mut out = Vec::new();
+    list_shortcut_names(&path, &mut out).unwrap();
+
+    assert_eq!(String::from_utf8(out).unwrap(), "alpha\nzeta\n");
+    cleanup(&path);
+}
+
+#[test]
+fn cli_parses_internal_completion_commands() {
+    use clap::Parser;
+    use mm_rust::cli::{Cli, Commands};
+
+    let candidates = Cli::try_parse_from(["mm", "__complete"]).unwrap();
+    assert!(matches!(candidates.action, Commands::Complete));
+
+    let script = Cli::try_parse_from(["mm", "completions", "fish"]).unwrap();
+    assert!(matches!(script.action, Commands::Completions { shell } if shell == "fish"));
+}
+
+#[test]
+fn completion_command_returns_local_and_global_aliases() {
+    let dir = env::temp_dir().join(format!(
+        "mm_completion_{}_{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::SeqCst)
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(".mm"), r#"{"local-z":"z","local-a":"a"}"#).unwrap();
+    std::fs::write(dir.join(".mm_global"), r#"{"global-a":"a"}"#).unwrap();
+
+    let local = std::process::Command::new(env!("CARGO_BIN_EXE_mm-rust"))
+        .arg("__complete")
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(local.status.success());
+    assert_eq!(
+        String::from_utf8(local.stdout).unwrap(),
+        "local-a\nlocal-z\n"
+    );
+
+    let global = std::process::Command::new(env!("CARGO_BIN_EXE_mm-rust"))
+        .args(["--global", "__complete"])
+        .current_dir(&dir)
+        .env("HOME", &dir)
+        .output()
+        .unwrap();
+    assert!(global.status.success());
+    assert_eq!(String::from_utf8(global.stdout).unwrap(), "global-a\n");
+
+    let script = std::process::Command::new(env!("CARGO_BIN_EXE_mm-rust"))
+        .args(["completions", "bash"])
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    assert!(script.status.success());
+    assert!(String::from_utf8(script.stdout)
+        .unwrap()
+        .contains("complete -F _mm_complete mm"));
+
+    std::fs::remove_dir_all(dir).unwrap();
 }

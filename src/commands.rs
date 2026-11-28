@@ -94,6 +94,15 @@ pub fn list_shortcuts<W: Write>(path: &str, writer: &mut W) -> io::Result<()> {
     }
     Ok(())
 }
+pub fn list_shortcut_names<W: Write>(path: &str, writer: &mut W) -> io::Result<()> {
+    let shortcuts = load_shortcuts(path)?;
+    let mut keys: Vec<&String> = shortcuts.keys().collect();
+    keys.sort();
+    for key in keys {
+        writeln!(writer, "{key}")?;
+    }
+    Ok(())
+}
 pub fn show_shortcut<W: Write>(path: &str, key: &str, writer: &mut W) -> io::Result<()> {
     let shortcuts = load_shortcuts(path)?;
     if let Some(value) = shortcuts.get(key) {

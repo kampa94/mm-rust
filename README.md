@@ -25,6 +25,23 @@ sudo mv target/debug/mm-rust /usr/bin/mm
 
 ## Utilizzo
 
+### Autocomplete
+
+`mm` può completare i sottocomandi e gli alias locali o globali in Bash, Zsh e Fish. Aggiungi la riga corrispondente al file di configurazione della shell:
+
+```bash
+# Bash: ~/.bashrc
+eval "$(mm completions bash)"
+
+# Zsh: ~/.zshrc, dopo aver inizializzato compinit
+eval "$(mm completions zsh)"
+
+# Fish: ~/.config/fish/config.fish
+mm completions fish | source
+```
+
+Ricarica la configurazione della shell o apri un nuovo terminale. Poi premi Tab dopo `mm`; usa `mm --global` per completare gli alias globali.
+
 ### Aggiungere uno shortcut
 
 ```bash
