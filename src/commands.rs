@@ -38,6 +38,20 @@ fn load_shortcuts(path: &str) -> io::Result<HashMap<String, String>> {
     })
 }
 
+/// Carica più file di configurazione in ordine; l'ultimo file ha la precedenza.
+/// Un file assente viene trattato come mappa vuota, gli altri errori vengono propagati.
+pub fn load_shortcuts_from(paths: &[String]) -> io::Result<HashMap<String, String>> {
+    let mut shortcuts = HashMap::new();
+    for path in paths {
+        match load_shortcuts(path) {
+            Ok(map) => shortcuts.extend(map),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(shortcuts)
+}
+
 fn save_shortcuts(path: &str, shortcuts: &HashMap<String, String>) -> io::Result<()> {
     let expanded_path = expand_path(path);
     let json = serde_json::to_string_pretty(shortcuts).map_err(|e| {
@@ -76,8 +90,8 @@ pub fn remove_shortcut<W: Write>(path: &str, alias: &str, writer: &mut W) -> io:
     }
     Ok(())
 }
-pub fn list_shortcuts<W: Write>(path: &str, writer: &mut W) -> io::Result<()> {
-    let shortcuts = load_shortcuts(path)?;
+pub fn list_shortcuts<W: Write>(paths: &[String], writer: &mut W) -> io::Result<()> {
+    let shortcuts = load_shortcuts_from(paths)?;
 
     if shortcuts.is_empty() {
         writeln!(writer, "No shortcuts found.")?;
@@ -94,8 +108,8 @@ pub fn list_shortcuts<W: Write>(path: &str, writer: &mut W) -> io::Result<()> {
     }
     Ok(())
 }
-pub fn list_shortcut_names<W: Write>(path: &str, writer: &mut W) -> io::Result<()> {
-    let shortcuts = load_shortcuts(path)?;
+pub fn list_shortcut_names<W: Write>(paths: &[String], writer: &mut W) -> io::Result<()> {
+    let shortcuts = load_shortcuts_from(paths)?;
     let mut keys: Vec<&String> = shortcuts.keys().collect();
     keys.sort();
     for key in keys {
@@ -103,8 +117,8 @@ pub fn list_shortcut_names<W: Write>(path: &str, writer: &mut W) -> io::Result<(
     }
     Ok(())
 }
-pub fn show_shortcut<W: Write>(path: &str, key: &str, writer: &mut W) -> io::Result<()> {
-    let shortcuts = load_shortcuts(path)?;
+pub fn show_shortcut<W: Write>(paths: &[String], key: &str, writer: &mut W) -> io::Result<()> {
+    let shortcuts = load_shortcuts_from(paths)?;
     if let Some(value) = shortcuts.get(key) {
         writeln!(writer, "{value}")?;
     } else {
@@ -149,12 +163,16 @@ pub fn render_command(template: &str, extra: &[String]) -> (String, usize) {
     }
     (rendered, missing)
 }
-pub fn execute_shortcut<W: Write>(path: &str, args: Vec<String>, writer: &mut W) -> io::Result<()> {
+pub fn execute_shortcut<W: Write>(
+    paths: &[String],
+    args: Vec<String>,
+    writer: &mut W,
+) -> io::Result<()> {
     if args.is_empty() {
         return Ok(());
     }
     let key = &args[0];
-    let shortcuts = load_shortcuts(path)?;
+    let shortcuts = load_shortcuts_from(paths)?;
 
     // todo invert if
     if let Some(template) = shortcuts.get(key) {

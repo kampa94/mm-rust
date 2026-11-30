@@ -20,3 +20,9 @@ pub fn resolve_config_path(global: bool) -> String {
         get_current_working_dir() + "/.mm"
     }
 }
+
+/// Path usati per le operazioni di lettura: globale prima, locale dopo.
+/// L'ordine fa sì che un alias locale sovrascriva quello globale omonimo.
+pub fn resolve_read_paths() -> Vec<String> {
+    vec![resolve_config_path(true), resolve_config_path(false)]
+}

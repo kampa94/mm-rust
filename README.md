@@ -40,7 +40,7 @@ eval "$(mm completions zsh)"
 mm completions fish | source
 ```
 
-Ricarica la configurazione della shell o apri un nuovo terminale. Poi premi Tab dopo `mm`; usa `mm --global` per completare gli alias globali.
+Ricarica la configurazione della shell o apri un nuovo terminale. Poi premi Tab dopo `mm`: i suggerimenti includono sia gli alias locali sia quelli globali.
 
 ### Aggiungere uno shortcut
 
@@ -93,14 +93,32 @@ mm list
 mm remove <alias>
 ```
 
-### Usare il file di configurazione globale
+### Shortcut globali e locali
 
-Aggiungi `-g` / `--global` a qualsiasi comando per operare su `~/.mm_global` invece che sul file `.mm` locale:
+Gli shortcut di `~/.mm_global` sono sempre disponibili, anche senza `-g`: non devono essere definiti nel `.mm` della cartella corrente. Esecuzione, `show`, `list` e autocomplete vedono sempre l'unione dei due file.
+
+Se uno stesso alias esiste in entrambi i file, **vale quello locale** (`.mm`). La ricerca degli alias è case-sensitive.
+
+```bash
+# ~/.mm_global            -> {"hello": "echo {{}}"}
+# /home/document/.mm      -> {"goDown": "cd .."}
+cd /home/document
+mm hello Mondo    # esegue echo Mondo
+mm goDown         # esegue cd ..
+mm list           # elenca goDown e hello
+```
+
+### Usare il flag globale per scrivere
+
+`-g` / `--global` sceglie solo il file di destinazione di `add` e `remove` (`~/.mm_global` invece di `.mm`); non serve per eseguire o consultare gli alias globali:
 
 ```bash
 mm --global add deploy ./deploy.sh
-mm --global deploy
+mm --global remove deploy
+mm deploy         # si esegue comunque senza -g
 ```
+
+Aggiungere un alias senza `-g` quando esiste già una versione globale crea un override locale; per rimuovere la versione globale serve `-g`.
 
 ## Struttura del progetto
 - `main.rs` – entry point, dispatch dei comandi
@@ -109,5 +127,5 @@ mm --global deploy
 - `utils.rs` – funzioni di supporto (espansione path, risoluzione config)
 
 ## Note
-- Gli shortcut vengono eseguiti tramite `sh -c`, quindi supportano pipe, redirect, ecc.
-- Se il file di configurazione non esiste, viene creato automaticamente al primo utilizzo.
+- Gli shortcut vengono eseguiti tramite `sh -c`, quindi supportano pipe, redirect, ecc. Un `cd` dentro uno shortcut non cambia la directory della shell che ha lanciato `mm`.
+- Se il file di configurazione non esiste, viene creato automaticamente al primo utilizzo. Un file globale assente viene semplicemente ignorato.

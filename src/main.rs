@@ -4,12 +4,14 @@ use mm_rust::commands::{
     add_shortcut, create_file, execute_shortcut, is_file_exists, list_shortcut_names,
     list_shortcuts, remove_shortcut, show_shortcut,
 };
-use mm_rust::utils::resolve_config_path;
-use std::io;
+use mm_rust::utils::{resolve_config_path, resolve_read_paths};
 
 fn main() {
     let cli = Cli::parse();
-    let path = resolve_config_path(cli.global);
+    // `-g` sceglie solo il file di destinazione di add/remove.
+    let write_path = resolve_config_path(cli.global);
+    // Letture ed esecuzione vedono sempre locale + globale (il locale vince).
+    let read_paths = resolve_read_paths();
     let mut stdout = std::io::stdout();
 
     match &cli.action {
@@ -27,9 +29,7 @@ fn main() {
             return;
         }
         Commands::Complete => {
-            if let Err(error) = list_shortcut_names(path.as_str(), &mut stdout)
-                && error.kind() != io::ErrorKind::NotFound
-            {
+            if let Err(error) = list_shortcut_names(&read_paths, &mut stdout) {
                 eprintln!("Error: {error}");
                 std::process::exit(1);
             }
@@ -38,10 +38,10 @@ fn main() {
         _ => {}
     }
 
-    if !is_file_exists(&path)
-        && let Err(e) = create_file(&path)
+    if !is_file_exists(&write_path)
+        && let Err(e) = create_file(&write_path)
     {
-        eprintln!("Error: cannot create config file '{path}': {e}");
+        eprintln!("Error: cannot create config file '{write_path}': {e}");
         std::process::exit(1);
     }
 
@@ -59,14 +59,14 @@ fn main() {
                 std::process::exit(2);
             }
             let command_string = cmd.join(" ");
-            add_shortcut(path.as_str(), alias, &command_string, &mut stdout)
+            add_shortcut(write_path.as_str(), alias, &command_string, &mut stdout)
         }
         Commands::Remove { short_cmd: alias } => {
-            remove_shortcut(path.as_str(), alias, &mut stdout)
+            remove_shortcut(write_path.as_str(), alias, &mut stdout)
         }
-        Commands::Show { short_cmd } => show_shortcut(path.as_str(), short_cmd, &mut stdout),
-        Commands::List {} => list_shortcuts(path.as_str(), &mut stdout),
-        Commands::External(args) => execute_shortcut(path.as_str(), args.clone(), &mut stdout),
+        Commands::Show { short_cmd } => show_shortcut(&read_paths, short_cmd, &mut stdout),
+        Commands::List {} => list_shortcuts(&read_paths, &mut stdout),
+        Commands::External(args) => execute_shortcut(&read_paths, args.clone(), &mut stdout),
         Commands::Completions { .. } | Commands::Complete => unreachable!(),
     };
 

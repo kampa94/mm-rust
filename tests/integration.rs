@@ -1,8 +1,8 @@
 use mm_rust::commands::{
     add_shortcut, create_file, execute_shortcut, is_file_exists, list_shortcut_names,
-    list_shortcuts, remove_shortcut, show_shortcut,
+    list_shortcuts, load_shortcuts_from, remove_shortcut, show_shortcut,
 };
-use mm_rust::utils::{expand_path, resolve_config_path};
+use mm_rust::utils::{expand_path, resolve_config_path, resolve_read_paths};
 use std::collections::HashMap;
 use std::env;
 use std::io;
@@ -28,6 +28,22 @@ fn read_map(path: &str) -> HashMap<String, String> {
 
 fn write_raw(path: &str, content: &str) {
     std::fs::write(expand_path(path), content).unwrap();
+}
+
+/// Esegue la CLI con `dir` come cwd e come HOME, isolando ~/.mm_global.
+fn run_cli(dir: &std::path::Path, args: &[&str]) -> String {
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_mm-rust"))
+        .args(args)
+        .current_dir(dir)
+        .env("HOME", dir)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "mm {args:?} failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap()
 }
 
 #[test]
@@ -94,7 +110,7 @@ fn list_shortcuts_empty_and_sorted() {
     create_file(&path).unwrap();
 
     let mut out = Vec::new();
-    list_shortcuts(&path, &mut out).unwrap();
+    list_shortcuts(std::slice::from_ref(&path), &mut out).unwrap();
     assert_eq!(String::from_utf8(out).unwrap(), "No shortcuts found.\n");
 
     let mut sink = Vec::new();
@@ -103,7 +119,7 @@ fn list_shortcuts_empty_and_sorted() {
     add_shortcut(&path, "middle", "m", &mut sink).unwrap();
 
     let mut listed = Vec::new();
-    list_shortcuts(&path, &mut listed).unwrap();
+    list_shortcuts(std::slice::from_ref(&path), &mut listed).unwrap();
     assert_eq!(
         String::from_utf8(listed).unwrap(),
         "Listing all shortcuts:\n  alpha -> a\n  middle -> m\n  zeta -> z\n"
@@ -119,11 +135,11 @@ fn show_shortcut_found_and_missing() {
     add_shortcut(&path, "k", "v", &mut sink).unwrap();
 
     let mut out = Vec::new();
-    show_shortcut(&path, "k", &mut out).unwrap();
+    show_shortcut(std::slice::from_ref(&path), "k", &mut out).unwrap();
     assert_eq!(String::from_utf8(out).unwrap(), "v\n");
 
     let mut missing = Vec::new();
-    show_shortcut(&path, "other", &mut missing).unwrap();
+    show_shortcut(std::slice::from_ref(&path), "other", &mut missing).unwrap();
     assert_eq!(
         String::from_utf8(missing).unwrap(),
         "Shortcut not found: other\n"
@@ -136,7 +152,7 @@ fn execute_shortcut_empty_args_writes_nothing() {
     let path = temp_path();
     create_file(&path).unwrap();
     let mut out = Vec::new();
-    execute_shortcut(&path, vec![], &mut out).unwrap();
+    execute_shortcut(std::slice::from_ref(&path), vec![], &mut out).unwrap();
     assert!(out.is_empty());
     cleanup(&path);
 }
@@ -146,7 +162,12 @@ fn execute_shortcut_unknown_alias() {
     let path = temp_path();
     create_file(&path).unwrap();
     let mut out = Vec::new();
-    execute_shortcut(&path, vec!["nope".to_string()], &mut out).unwrap();
+    execute_shortcut(
+        std::slice::from_ref(&path),
+        vec!["nope".to_string()],
+        &mut out,
+    )
+    .unwrap();
     assert_eq!(
         String::from_utf8(out).unwrap(),
         "Shortcut not found: nope\n"
@@ -163,24 +184,33 @@ fn execute_shortcut_success_and_failure() {
     add_shortcut(&path, "ko", "false", &mut sink).unwrap();
 
     let mut out_ok = Vec::new();
-    execute_shortcut(&path, vec!["ok".to_string()], &mut out_ok).unwrap();
+    execute_shortcut(
+        std::slice::from_ref(&path),
+        vec!["ok".to_string()],
+        &mut out_ok,
+    )
+    .unwrap();
     assert_eq!(String::from_utf8(out_ok).unwrap(), "Executing: true\n");
 
     let mut out_ko = Vec::new();
-    execute_shortcut(&path, vec!["ko".to_string()], &mut out_ko).unwrap();
+    execute_shortcut(
+        std::slice::from_ref(&path),
+        vec!["ko".to_string()],
+        &mut out_ko,
+    )
+    .unwrap();
     let text = String::from_utf8(out_ko).unwrap();
     assert!(text.starts_with("Executing: false\nCommand failed with status: "));
     cleanup(&path);
 }
 
 #[test]
-fn missing_config_returns_not_found_error() {
+fn missing_config_is_treated_as_empty_map() {
     let path = temp_path();
     assert!(!is_file_exists(&path));
     let mut out = Vec::new();
-    let err = show_shortcut(&path, "k", &mut out).unwrap_err();
-    assert_eq!(err.kind(), io::ErrorKind::NotFound);
-    assert!(out.is_empty());
+    show_shortcut(std::slice::from_ref(&path), "k", &mut out).unwrap();
+    assert_eq!(String::from_utf8(out).unwrap(), "Shortcut not found: k\n");
 }
 
 #[test]
@@ -191,7 +221,7 @@ fn corrupt_config_returns_invalid_data_and_preserves_file() {
     let before = std::fs::read_to_string(expand_path(&path)).unwrap();
 
     let mut out = Vec::new();
-    let err = show_shortcut(&path, "k", &mut out).unwrap_err();
+    let err = show_shortcut(std::slice::from_ref(&path), "k", &mut out).unwrap_err();
     assert_eq!(err.kind(), io::ErrorKind::InvalidData);
 
     let mut sink = Vec::new();
@@ -214,7 +244,7 @@ fn write_failure_returns_error() {
 
     let mut out = Vec::new();
     assert!(add_shortcut(&path, "k", "v", &mut out).is_err());
-    assert!(list_shortcuts(&path, &mut out).is_err());
+    assert!(list_shortcuts(std::slice::from_ref(&path), &mut out).is_err());
 
     std::fs::remove_dir_all(&dir).ok();
 }
@@ -249,6 +279,73 @@ fn resolve_config_path_global_and_local() {
     assert_eq!(resolve_config_path(true), "~/.mm_global");
     let local = resolve_config_path(false);
     assert!(local.ends_with("/.mm"), "unexpected local path: {local}");
+}
+
+#[test]
+fn resolve_read_paths_puts_global_before_local() {
+    let paths = resolve_read_paths();
+    assert_eq!(paths.len(), 2);
+    assert_eq!(paths[0], "~/.mm_global");
+    assert_eq!(paths[1], resolve_config_path(false));
+}
+
+#[test]
+fn load_shortcuts_from_merges_and_local_wins() {
+    let global = temp_path();
+    let local = temp_path();
+    create_file(&global).unwrap();
+    create_file(&local).unwrap();
+    let mut sink = Vec::new();
+    add_shortcut(&global, "shared", "from-global", &mut sink).unwrap();
+    add_shortcut(&global, "only-global", "g", &mut sink).unwrap();
+    add_shortcut(&local, "shared", "from-local", &mut sink).unwrap();
+
+    let merged = load_shortcuts_from(&[global.clone(), local.clone()]).unwrap();
+    assert_eq!(merged.get("shared").unwrap(), "from-local");
+    assert_eq!(merged.get("only-global").unwrap(), "g");
+    assert_eq!(merged.len(), 2);
+
+    cleanup(&global);
+    cleanup(&local);
+}
+
+#[test]
+fn load_shortcuts_from_tolerates_missing_file_but_not_corrupt_json() {
+    let missing = temp_path();
+    let broken = temp_path();
+    create_file(&broken).unwrap();
+    write_raw(&broken, "{ not valid json");
+
+    let merged = load_shortcuts_from(std::slice::from_ref(&missing)).unwrap();
+    assert!(merged.is_empty());
+
+    let error = load_shortcuts_from(&[missing.clone(), broken.clone()]).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+
+    cleanup(&missing);
+    cleanup(&broken);
+}
+
+#[test]
+fn execute_shortcut_reads_global_alias_from_merged_paths() {
+    let global = temp_path();
+    let local = temp_path();
+    create_file(&global).unwrap();
+    create_file(&local).unwrap();
+    let mut sink = Vec::new();
+    add_shortcut(&global, "hello", "echo {{}}", &mut sink).unwrap();
+
+    let mut out = Vec::new();
+    execute_shortcut(
+        &[global.clone(), local.clone()],
+        vec!["hello".to_string(), "Mondo".to_string()],
+        &mut out,
+    )
+    .unwrap();
+    assert_eq!(String::from_utf8(out).unwrap(), "Executing: echo Mondo\n");
+
+    cleanup(&global);
+    cleanup(&local);
 }
 
 #[test]
@@ -334,7 +431,12 @@ fn execute_shortcut_substitutes_single_placeholder() {
     add_shortcut(&path, "saluto", "echo ciao {{}}, come stai", &mut sink).unwrap();
 
     let mut out = Vec::new();
-    execute_shortcut(&path, vec!["saluto".to_string(), "pippo".to_string()], &mut out).unwrap();
+    execute_shortcut(
+        std::slice::from_ref(&path),
+        vec!["saluto".to_string(), "pippo".to_string()],
+        &mut out,
+    )
+    .unwrap();
     assert_eq!(
         String::from_utf8(out).unwrap(),
         "Executing: echo ciao pippo, come stai\n"
@@ -351,7 +453,7 @@ fn execute_shortcut_substitutes_multiple_placeholders_in_order() {
 
     let mut out = Vec::new();
     execute_shortcut(
-        &path,
+        std::slice::from_ref(&path),
         vec!["pair".to_string(), "a".to_string(), "b".to_string()],
         &mut out,
     )
@@ -369,7 +471,7 @@ fn execute_shortcut_appends_extra_args_without_placeholders() {
 
     let mut out = Vec::new();
     execute_shortcut(
-        &path,
+        std::slice::from_ref(&path),
         vec!["hi".to_string(), "a".to_string(), "b".to_string()],
         &mut out,
     )
@@ -387,7 +489,7 @@ fn execute_shortcut_escapes_args_with_spaces() {
 
     let mut out = Vec::new();
     execute_shortcut(
-        &path,
+        std::slice::from_ref(&path),
         vec!["say".to_string(), "hello world".to_string()],
         &mut out,
     )
@@ -409,7 +511,11 @@ fn execute_shortcut_does_not_run_when_required_arguments_are_missing() {
     add_shortcut(&path, "pair", &command, &mut sink).unwrap();
 
     let mut out = Vec::new();
-    let result = execute_shortcut(&path, vec!["pair".to_string(), "only".to_string()], &mut out);
+    let result = execute_shortcut(
+        std::slice::from_ref(&path),
+        vec!["pair".to_string(), "only".to_string()],
+        &mut out,
+    );
     let command_ran = std::path::Path::new(&side_effect).exists();
 
     let _ = std::fs::remove_file(&side_effect);
@@ -430,7 +536,7 @@ fn list_shortcut_names_outputs_sorted_aliases_for_completion() {
     add_shortcut(&path, "alpha", "a", &mut sink).unwrap();
 
     let mut out = Vec::new();
-    list_shortcut_names(&path, &mut out).unwrap();
+    list_shortcut_names(std::slice::from_ref(&path), &mut out).unwrap();
 
     assert_eq!(String::from_utf8(out).unwrap(), "alpha\nzeta\n");
     cleanup(&path);
@@ -459,25 +565,14 @@ fn completion_command_returns_local_and_global_aliases() {
     std::fs::write(dir.join(".mm"), r#"{"local-z":"z","local-a":"a"}"#).unwrap();
     std::fs::write(dir.join(".mm_global"), r#"{"global-a":"a"}"#).unwrap();
 
-    let local = std::process::Command::new(env!("CARGO_BIN_EXE_mm-rust"))
-        .arg("__complete")
-        .current_dir(&dir)
-        .output()
-        .unwrap();
-    assert!(local.status.success());
     assert_eq!(
-        String::from_utf8(local.stdout).unwrap(),
-        "local-a\nlocal-z\n"
+        run_cli(&dir, &["__complete"]),
+        "global-a\nlocal-a\nlocal-z\n"
     );
-
-    let global = std::process::Command::new(env!("CARGO_BIN_EXE_mm-rust"))
-        .args(["--global", "__complete"])
-        .current_dir(&dir)
-        .env("HOME", &dir)
-        .output()
-        .unwrap();
-    assert!(global.status.success());
-    assert_eq!(String::from_utf8(global.stdout).unwrap(), "global-a\n");
+    assert_eq!(
+        run_cli(&dir, &["--global", "__complete"]),
+        "global-a\nlocal-a\nlocal-z\n"
+    );
 
     let script = std::process::Command::new(env!("CARGO_BIN_EXE_mm-rust"))
         .args(["completions", "bash"])
@@ -488,6 +583,60 @@ fn completion_command_returns_local_and_global_aliases() {
     assert!(String::from_utf8(script.stdout)
         .unwrap()
         .contains("complete -F _mm_complete mm"));
+
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn cli_runs_local_and_global_aliases_without_global_flag() {
+    let dir = env::temp_dir().join(format!(
+        "mm_merge_{}_{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::SeqCst)
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join(".mm"), r#"{"goDown":"echo local"}"#).unwrap();
+    std::fs::write(dir.join(".mm_global"), r#"{"hello":"echo {{}}"}"#).unwrap();
+
+    // Alias globale e alias locale sono entrambi utilizzabili senza `-g`.
+    assert_eq!(
+        run_cli(&dir, &["hello", "Mondo"]),
+        "Executing: echo Mondo\nMondo\n"
+    );
+    assert_eq!(run_cli(&dir, &["goDown"]), "Executing: echo local\nlocal\n");
+    assert_eq!(
+        run_cli(&dir, &["list"]),
+        "Listing all shortcuts:\n  goDown -> echo local\n  hello -> echo {{}}\n"
+    );
+    assert_eq!(run_cli(&dir, &["show", "hello"]), "echo {{}}\n");
+    assert_eq!(run_cli(&dir, &["__complete"]), "goDown\nhello\n");
+
+    // In caso di conflitto vince il file locale.
+    std::fs::write(
+        dir.join(".mm"),
+        r#"{"goDown":"echo local","hello":"echo local-hello"}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        run_cli(&dir, &["hello"]),
+        "Executing: echo local-hello\nlocal-hello\n"
+    );
+
+    // `-g` cambia solo il file di destinazione di add/remove.
+    assert_eq!(
+        run_cli(&dir, &["add", "newLocal", "echo x"]),
+        "Added shortcut: newLocal -> echo x\n"
+    );
+    assert_eq!(
+        run_cli(&dir, &["-g", "add", "newGlobal", "echo y"]),
+        "Added shortcut: newGlobal -> echo y\n"
+    );
+    let local = read_map(&dir.join(".mm").to_string_lossy());
+    let global = read_map(&dir.join(".mm_global").to_string_lossy());
+    assert!(local.contains_key("newLocal"));
+    assert!(!global.contains_key("newLocal"));
+    assert!(global.contains_key("newGlobal"));
+    assert!(!local.contains_key("newGlobal"));
 
     std::fs::remove_dir_all(dir).unwrap();
 }

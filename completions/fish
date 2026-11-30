@@ -19,20 +19,8 @@ function __mm_needs_command
 end
 
 function __mm_complete
-    set -l tokens (__mm_tokens_before_cursor)
-    set -l global 0
-    for token in $tokens
-        if test "$token" = --global; or test "$token" = -g
-            set global 1
-        end
-    end
-
     printf '%s\n' add remove show list completions --global -g --help -h help
-    if test $global -eq 1
-        command mm --global __complete 2>/dev/null
-    else
-        command mm __complete 2>/dev/null
-    end
+    command mm __complete 2>/dev/null
 end
 
 complete -c mm -f -n __mm_needs_command -a '(__mm_complete)'

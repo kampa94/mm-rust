@@ -18,11 +18,7 @@ _mm_complete() {
 
     local candidates="add remove show list completions --global -g --help -h help"
     local aliases
-    if (( global )); then
-        aliases="$(mm --global __complete 2>/dev/null)"
-    else
-        aliases="$(mm __complete 2>/dev/null)"
-    fi
+    aliases="$(mm __complete 2>/dev/null)"
     COMPREPLY=( $(compgen -W "$candidates $aliases" -- "$cur") )
 }
 complete -F _mm_complete mm

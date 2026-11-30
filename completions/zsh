@@ -14,10 +14,8 @@ _mm() {
 
     if (( global )); then
         command_index=3
-        aliases=("${(@f)$(mm --global __complete 2>/dev/null)}")
-    else
-        aliases=("${(@f)$(mm __complete 2>/dev/null)}")
     fi
+    aliases=("${(@f)$(mm __complete 2>/dev/null)}")
 
     if (( CURRENT > command_index )); then
         return 0
