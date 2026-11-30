@@ -15,14 +15,16 @@ _mm() {
     if (( global )); then
         command_index=3
     fi
-    aliases=("${(@f)$(mm __complete 2>/dev/null)}")
-
     if (( CURRENT > command_index )); then
         return 0
     fi
 
-    candidates=(--add -a --remove -r --show -s --list -l completions --global -g --help -h)
-    candidates+=("${aliases[@]}")
+    if [[ "${words[CURRENT]}" == -* ]]; then
+        candidates=(--add -a --remove -r --show -s --list -l completions --global -g --help -h)
+    else
+        aliases=("${(@f)$(mm __complete 2>/dev/null)}")
+        candidates=("${aliases[@]}")
+    fi
     _describe 'mm command' candidates
 }
 

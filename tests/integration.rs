@@ -712,3 +712,39 @@ fn cli_runs_local_and_global_aliases_without_global_flag() {
 
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn bash_completion_shows_aliases_only_until_a_dash_is_typed() {
+    let script = std::process::Command::new(env!("CARGO_BIN_EXE_mm-rust"))
+        .args(["completions", "bash"])
+        .output()
+        .unwrap();
+    assert!(script.status.success());
+    let script = String::from_utf8(script.stdout).unwrap();
+
+    let output = std::process::Command::new("bash")
+        .arg("-c")
+        .arg(format!(
+            r#"
+mm() {{ printf '%s\n' myalias otheralias; }}
+{script}
+COMP_WORDS=(mm ""); COMP_CWORD=1; _mm_complete; printf 'ALIASES=%s\n' "${{COMPREPLY[*]}}"
+COMP_WORDS=(mm "-"); COMP_CWORD=1; _mm_complete; printf 'OPTIONS=%s\n' "${{COMPREPLY[*]}}"
+COMP_WORDS=(mm "--ad"); COMP_CWORD=1; _mm_complete; printf 'PREFIX=%s\n' "${{COMPREPLY[*]}}"
+"#
+        ))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("ALIASES=myalias otheralias"), "{text}");
+    assert!(
+        text.contains("OPTIONS=--add -a --remove -r --show -s --list -l --global -g --help -h"),
+        "{text}"
+    );
+    assert!(text.contains("PREFIX=--add"), "{text}");
+}

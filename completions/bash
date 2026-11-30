@@ -16,9 +16,13 @@ _mm_complete() {
         return
     fi
 
-    local candidates="--add -a --remove -r --show -s --list -l completions --global -g --help -h"
-    local aliases
-    aliases="$(mm __complete 2>/dev/null)"
-    COMPREPLY=( $(compgen -W "$candidates $aliases" -- "$cur") )
+    if [[ "$cur" == -* ]]; then
+        local options="--add -a --remove -r --show -s --list -l completions --global -g --help -h"
+        COMPREPLY=( $(compgen -W "$options" -- "$cur") )
+    else
+        local aliases
+        aliases="$(mm __complete 2>/dev/null)"
+        COMPREPLY=( $(compgen -W "$aliases" -- "$cur") )
+    fi
 }
 complete -F _mm_complete mm

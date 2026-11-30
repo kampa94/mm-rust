@@ -40,7 +40,7 @@ eval "$(mm completions zsh)"
 mm completions fish | source
 ```
 
-Ricarica la configurazione della shell o apri un nuovo terminale. Poi premi Tab dopo `mm`: i suggerimenti includono sia gli alias locali sia quelli globali.
+Ricarica la configurazione della shell o apri un nuovo terminale. Premi Tab dopo `mm` per vedere solo gli shortcut (locali e globali); scrivi `-` e premi Tab per vedere i comandi e le opzioni della CLI.
 
 ### Comandi e alias brevi
 

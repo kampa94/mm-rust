@@ -19,8 +19,12 @@ function __mm_needs_command
 end
 
 function __mm_complete
-    printf '%s\n' --add -a --remove -r --show -s --list -l completions --global -g --help -h
-    command mm __complete 2>/dev/null
+    set -l current (commandline -ct)
+    if string match -q -- '-*' $current
+        printf '%s\n' --add -a --remove -r --show -s --list -l completions --global -g --help -h
+    else
+        command mm __complete 2>/dev/null
+    end
 end
 
 complete -c mm -f -n __mm_needs_command -a '(__mm_complete)'
