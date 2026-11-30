@@ -353,7 +353,7 @@ fn cli_parses_add_with_global_before_subcommand() {
     use clap::Parser;
     use mm_rust::cli::{Cli, Commands};
 
-    let cli = Cli::try_parse_from(["mm", "--global", "add", "b", "echo hi"]).unwrap();
+    let cli = Cli::try_parse_from(["mm", "--global", "--add", "b", "echo hi"]).unwrap();
     assert!(cli.global);
     match cli.action {
         Commands::Add {
@@ -372,7 +372,7 @@ fn cli_accepts_global_after_subcommand() {
     use clap::Parser;
     use mm_rust::cli::{Cli, Commands};
 
-    let cli = Cli::try_parse_from(["mm", "add", "b", "echo hi", "--global"]).unwrap();
+    let cli = Cli::try_parse_from(["mm", "--add", "b", "echo hi", "--global"]).unwrap();
     assert!(cli.global);
     assert!(matches!(cli.action, Commands::Add { .. }));
 }
@@ -382,10 +382,10 @@ fn cli_rejects_add_without_command_or_alias() {
     use clap::Parser;
     use mm_rust::cli::Cli;
 
-    assert!(Cli::try_parse_from(["mm", "add", "onlyalias"]).is_err());
-    assert!(Cli::try_parse_from(["mm", "add"]).is_err());
-    assert!(Cli::try_parse_from(["mm", "remove"]).is_err());
-    assert!(Cli::try_parse_from(["mm", "show"]).is_err());
+    assert!(Cli::try_parse_from(["mm", "--add", "onlyalias"]).is_err());
+    assert!(Cli::try_parse_from(["mm", "--add"]).is_err());
+    assert!(Cli::try_parse_from(["mm", "--remove"]).is_err());
+    assert!(Cli::try_parse_from(["mm", "--show"]).is_err());
 }
 
 #[test]
@@ -401,15 +401,82 @@ fn cli_routes_unknown_name_to_external() {
 }
 
 #[test]
+fn cli_parses_long_and_short_subcommand_aliases() {
+    use clap::Parser;
+    use mm_rust::cli::{Cli, Commands};
+
+    assert!(matches!(
+        Cli::try_parse_from(["mm", "-a", "x", "echo x"])
+            .unwrap()
+            .action,
+        Commands::Add { .. }
+    ));
+    assert!(matches!(
+        Cli::try_parse_from(["mm", "--add", "x", "echo x"])
+            .unwrap()
+            .action,
+        Commands::Add { .. }
+    ));
+    assert!(matches!(
+        Cli::try_parse_from(["mm", "-r", "x"]).unwrap().action,
+        Commands::Remove { .. }
+    ));
+    assert!(matches!(
+        Cli::try_parse_from(["mm", "--remove", "x"]).unwrap().action,
+        Commands::Remove { .. }
+    ));
+    assert!(matches!(
+        Cli::try_parse_from(["mm", "-s", "x"]).unwrap().action,
+        Commands::Show { .. }
+    ));
+    assert!(matches!(
+        Cli::try_parse_from(["mm", "--show", "x"]).unwrap().action,
+        Commands::Show { .. }
+    ));
+    assert!(matches!(
+        Cli::try_parse_from(["mm", "-l"]).unwrap().action,
+        Commands::List {}
+    ));
+    assert!(matches!(
+        Cli::try_parse_from(["mm", "--list"]).unwrap().action,
+        Commands::List {}
+    ));
+}
+
+#[test]
+fn old_bare_subcommand_names_are_external_aliases() {
+    use clap::Parser;
+    use mm_rust::cli::{Cli, Commands};
+
+    for old in ["add", "remove", "show", "list", "help"] {
+        let cli = Cli::try_parse_from(["mm", old]).unwrap();
+        match cli.action {
+            Commands::External(args) => {
+                assert_eq!(args.len(), 1);
+                assert_eq!(args[0], old);
+            }
+            _ => panic!("{old} should not be a subcommand anymore"),
+        }
+    }
+}
+
+#[test]
 fn validate_alias_rejects_reserved_and_empty() {
     use mm_rust::cli::validate_alias;
 
     for reserved in [
-        "add",
-        "remove",
-        "show",
-        "list",
-        "help",
+        "--add",
+        "-a",
+        "--remove",
+        "-r",
+        "--show",
+        "-s",
+        "--list",
+        "-l",
+        "--help",
+        "-h",
+        "--global",
+        "-g",
         "completions",
         "__complete",
     ] {
@@ -605,11 +672,16 @@ fn cli_runs_local_and_global_aliases_without_global_flag() {
     );
     assert_eq!(run_cli(&dir, &["goDown"]), "Executing: echo local\nlocal\n");
     assert_eq!(
-        run_cli(&dir, &["list"]),
+        run_cli(&dir, &["--list"]),
         "Listing all shortcuts:\n  goDown -> echo local\n  hello -> echo {{}}\n"
     );
-    assert_eq!(run_cli(&dir, &["show", "hello"]), "echo {{}}\n");
+    assert_eq!(run_cli(&dir, &["--show", "hello"]), "echo {{}}\n");
     assert_eq!(run_cli(&dir, &["__complete"]), "goDown\nhello\n");
+
+    let help = run_cli(&dir, &["-h"]);
+    assert!(help.contains("--add, -a"), "unexpected help: {help}");
+    assert!(help.contains("--list, -l"), "unexpected help: {help}");
+    assert!(!help.contains("\n  add "), "old form still in help: {help}");
 
     // In caso di conflitto vince il file locale.
     std::fs::write(
@@ -624,11 +696,11 @@ fn cli_runs_local_and_global_aliases_without_global_flag() {
 
     // `-g` cambia solo il file di destinazione di add/remove.
     assert_eq!(
-        run_cli(&dir, &["add", "newLocal", "echo x"]),
+        run_cli(&dir, &["--add", "newLocal", "echo x"]),
         "Added shortcut: newLocal -> echo x\n"
     );
     assert_eq!(
-        run_cli(&dir, &["-g", "add", "newGlobal", "echo y"]),
+        run_cli(&dir, &["-g", "--add", "newGlobal", "echo y"]),
         "Added shortcut: newGlobal -> echo y\n"
     );
     let local = read_map(&dir.join(".mm").to_string_lossy());

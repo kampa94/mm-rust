@@ -19,7 +19,7 @@ function __mm_needs_command
 end
 
 function __mm_complete
-    printf '%s\n' add remove show list completions --global -g --help -h help
+    printf '%s\n' --add -a --remove -r --show -s --list -l completions --global -g --help -h
     command mm __complete 2>/dev/null
 end
 

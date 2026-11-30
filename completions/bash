@@ -16,7 +16,7 @@ _mm_complete() {
         return
     fi
 
-    local candidates="add remove show list completions --global -g --help -h help"
+    local candidates="--add -a --remove -r --show -s --list -l completions --global -g --help -h"
     local aliases
     aliases="$(mm __complete 2>/dev/null)"
     COMPREPLY=( $(compgen -W "$candidates $aliases" -- "$cur") )

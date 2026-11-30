@@ -21,7 +21,7 @@ _mm() {
         return 0
     fi
 
-    candidates=(add remove show list completions --global -g --help -h help)
+    candidates=(--add -a --remove -r --show -s --list -l completions --global -g --help -h)
     candidates+=("${aliases[@]}")
     _describe 'mm command' candidates
 }

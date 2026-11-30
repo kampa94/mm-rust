@@ -42,16 +42,28 @@ mm completions fish | source
 
 Ricarica la configurazione della shell o apri un nuovo terminale. Poi premi Tab dopo `mm`: i suggerimenti includono sia gli alias locali sia quelli globali.
 
+### Comandi e alias brevi
+
+| Comando | Alias breve | Descrizione |
+| --- | --- | --- |
+| `--add` | `-a` | Aggiunge uno shortcut |
+| `--remove` | `-r` | Rimuove uno shortcut |
+| `--show` | `-s` | Mostra il comando associato |
+| `--list` | `-l` | Elenca gli shortcut |
+| `--help` | `-h` | Stampa l'aiuto |
+
+Le vecchie forme senza `--` (`mm add`, `mm list`, ...) non sono più sottocomandi.
+
 ### Aggiungere uno shortcut
 
 ```bash
-mm add <alias> <comando...>
+mm --add <alias> <comando...>     # oppure: mm -a <alias> <comando...>
 ```
 
 Esempio:
 
 ```bash
-mm add build "cargo build --release"
+mm --add build "cargo build --release"
 ```
 
 ### Eseguire uno shortcut
@@ -71,31 +83,31 @@ mm build
 Inserisci `{{}}` nel comando per indicare i parametri posizionali. Ogni placeholder deve ricevere un argomento; se ne manca uno, `mm` segnala l'errore e non esegue il comando.
 
 ```bash
-mm add greet 'echo Ciao {{}}'
+mm --add greet 'echo Ciao {{}}'
 mm greet Ada
 ```
 
 ### Mostrare il comando associato a uno shortcut
 
 ```bash
-mm show <alias>
+mm --show <alias>     # oppure: mm -s <alias>
 ```
 
 ### Elencare tutti gli shortcut
 
 ```bash
-mm list
+mm --list             # oppure: mm -l
 ```
 
 ### Rimuovere uno shortcut
 
 ```bash
-mm remove <alias>
+mm --remove <alias>   # oppure: mm -r <alias>
 ```
 
 ### Shortcut globali e locali
 
-Gli shortcut di `~/.mm_global` sono sempre disponibili, anche senza `-g`: non devono essere definiti nel `.mm` della cartella corrente. Esecuzione, `show`, `list` e autocomplete vedono sempre l'unione dei due file.
+Gli shortcut di `~/.mm_global` sono sempre disponibili, anche senza `-g`: non devono essere definiti nel `.mm` della cartella corrente. Esecuzione, `--show`, `--list` e autocomplete vedono sempre l'unione dei due file.
 
 Se uno stesso alias esiste in entrambi i file, **vale quello locale** (`.mm`). La ricerca degli alias è case-sensitive.
 
@@ -105,16 +117,16 @@ Se uno stesso alias esiste in entrambi i file, **vale quello locale** (`.mm`). L
 cd /home/document
 mm hello Mondo    # esegue echo Mondo
 mm goDown         # esegue cd ..
-mm list           # elenca goDown e hello
+mm --list         # elenca goDown e hello
 ```
 
 ### Usare il flag globale per scrivere
 
-`-g` / `--global` sceglie solo il file di destinazione di `add` e `remove` (`~/.mm_global` invece di `.mm`); non serve per eseguire o consultare gli alias globali:
+`-g` / `--global` sceglie solo il file di destinazione di `--add` e `--remove` (`~/.mm_global` invece di `.mm`); non serve per eseguire o consultare gli alias globali:
 
 ```bash
-mm --global add deploy ./deploy.sh
-mm --global remove deploy
+mm --global --add deploy ./deploy.sh
+mm --global --remove deploy
 mm deploy         # si esegue comunque senza -g
 ```
 

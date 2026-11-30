@@ -3,6 +3,7 @@ use clap::{Parser, Subcommand};
 #[derive(Parser)]
 #[command(author, version, about, long_about = None)]
 #[command(propagate_version = true)]
+#[command(disable_help_subcommand = true)]
 pub struct Cli {
     #[arg(short, long, global = true)]
     pub global: bool,
@@ -13,19 +14,23 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Commands {
+    #[command(name = "--add", short_flag = 'a')]
     Add {
         short_cmd: String,
         #[arg(required = true, num_args = 1..)]
         long_cmd: Vec<String>,
     },
+    #[command(name = "--remove", short_flag = 'r')]
     Remove {
         short_cmd: String,
     },
 
+    #[command(name = "--show", short_flag = 's')]
     Show {
         short_cmd: String,
     },
 
+    #[command(name = "--list", short_flag = 'l')]
     List {},
 
     Completions {
@@ -39,14 +44,21 @@ pub enum Commands {
     External(Vec<String>),
 }
 
-/// Alias che non possono essere usati perché collidono con i sottocomandi
+/// Alias che non possono essere usati perché collidono con sottocomandi o flag
 /// (sarebbero irraggiungibili via `External`).
 pub const RESERVED_ALIASES: &[&str] = &[
-    "add",
-    "remove",
-    "show",
-    "list",
-    "help",
+    "--add",
+    "-a",
+    "--remove",
+    "-r",
+    "--show",
+    "-s",
+    "--list",
+    "-l",
+    "--help",
+    "-h",
+    "--global",
+    "-g",
     "completions",
     "__complete",
 ];
